@@ -64,6 +64,27 @@ Set `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` to the database name
 
 Credentials are used as supplied; do not URL-encode special characters in `.env`. SQL and connection-pool logging are disabled by default. Set `SQL_ECHO=true` or `SQL_ECHO_POOL=true` to enable them when debugging.
 
+### Pre-commit
+
+Install the Git hooks once after cloning the repository:
+
+```bash
+uv run pre-commit install
+```
+
+Before each commit, the hooks check Python linting and formatting with Ruff,
+validate YAML and TOML syntax, and look for merge conflict markers. Gitleaks
+scans staged changes for potential secrets. A failed check blocks the commit
+without modifying files.
+
+To run the checks against all tracked files without creating a commit:
+
+```bash
+uv run pre-commit run --all-files
+```
+
+Gitleaks still scans staged changes when invoked with `--all-files`.
+
 ### Database Setup and Migrations
 
 Start PostgreSQL 17 locally, or start the repository's PostgreSQL container:
@@ -99,6 +120,16 @@ uv run pytest
 ```
 
 Pytest also reports code coverage and enforces the project's 90% coverage threshold. Make sure the `.env` file is configured before running the tests. Docker must be running: the integration tests use Testcontainers to start an isolated PostgreSQL 17 instance and apply the Alembic migrations. They cover the HTTP order lifecycle, transaction rollback, database constraints, and concurrent order creation.
+
+### Continuous Integration
+
+The `maitre-ci` workflow runs on pull requests targeting `main` or `develop`
+and on pushes to either branch. It checks linting and formatting with Ruff
+and runs the full Pytest suite, including PostgreSQL integration tests,
+with a minimum coverage of 90%.
+
+Results are available in the pull request checks and on the
+[GitHub Actions tab](https://github.com/ffvasconcelos/maitre-api/actions).
 
 ## API Documentation
 

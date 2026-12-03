@@ -72,14 +72,18 @@ Install the Git hooks once after cloning the repository:
 uv run pre-commit install
 ```
 
-The hooks check Python linting and formatting with Ruff before each commit.
-If either check fails, the commit is blocked. Files are not modified automatically.
+Before each commit, the hooks check Python linting and formatting with Ruff,
+validate YAML and TOML syntax, and look for merge conflict markers. Gitleaks
+scans staged changes for potential secrets. A failed check blocks the commit
+without modifying files.
 
 To run the checks against all tracked files without creating a commit:
 
 ```bash
 uv run pre-commit run --all-files
 ```
+
+Gitleaks still scans staged changes when invoked with `--all-files`.
 
 ### Database Setup and Migrations
 

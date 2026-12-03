@@ -64,6 +64,23 @@ Set `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` to the database name
 
 Credentials are used as supplied; do not URL-encode special characters in `.env`. SQL and connection-pool logging are disabled by default. Set `SQL_ECHO=true` or `SQL_ECHO_POOL=true` to enable them when debugging.
 
+### Pre-commit
+
+Install the Git hooks once after cloning the repository:
+
+```bash
+uv run pre-commit install
+```
+
+The hooks check Python linting and formatting with Ruff before each commit.
+If either check fails, the commit is blocked. Files are not modified automatically.
+
+To run the checks against all tracked files without creating a commit:
+
+```bash
+uv run pre-commit run --all-files
+```
+
 ### Database Setup and Migrations
 
 Start PostgreSQL 17 locally, or start the repository's PostgreSQL container:

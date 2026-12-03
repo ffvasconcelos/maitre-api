@@ -121,6 +121,16 @@ uv run pytest
 
 Pytest also reports code coverage and enforces the project's 90% coverage threshold. Make sure the `.env` file is configured before running the tests. Docker must be running: the integration tests use Testcontainers to start an isolated PostgreSQL 17 instance and apply the Alembic migrations. They cover the HTTP order lifecycle, transaction rollback, database constraints, and concurrent order creation.
 
+### Continuous Integration
+
+The `maitre-ci` workflow runs on pull requests targeting `main` or `develop`
+and on pushes to either branch. It checks linting and formatting with Ruff
+and runs the full Pytest suite, including PostgreSQL integration tests,
+with a minimum coverage of 90%.
+
+Results are available in the pull request checks and on the
+[GitHub Actions tab](https://github.com/ffvasconcelos/maitre-api/actions).
+
 ## API Documentation
 
 ### Swagger

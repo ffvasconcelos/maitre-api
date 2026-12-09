@@ -3,9 +3,10 @@ from uuid import UUID
 from maitre_api.application.ports.unit_of_work import UnitOfWork
 from maitre_api.application.schemas.order import (
     OrderCreate,
-    OrderFilter,
     OrderItemCreate,
+    OrderListQuery,
 )
+from maitre_api.application.schemas.pagination import Page
 from maitre_api.domain.entities.order import Order
 from maitre_api.domain.entities.order_item import OrderItem
 from maitre_api.domain.exceptions.order import OrderNotFound
@@ -61,9 +62,9 @@ class OrderService:
 
             return updated_order
 
-    def list_orders(self, filter: OrderFilter) -> list[Order]:
+    def list_orders(self, query: OrderListQuery) -> Page[Order]:
         with self._uow as uow:
-            return uow.orders.list(filter)
+            return uow.orders.list(query)
 
     def close_order(self, order_id: UUID) -> Order:
         with self._uow as uow:

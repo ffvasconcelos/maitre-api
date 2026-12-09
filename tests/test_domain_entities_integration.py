@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from maitre_api.application.schemas.order import (
     OrderCreate,
-    OrderFilter,
     OrderItemCreate,
+    OrderListQuery,
     OrderResponse,
 )
 from maitre_api.application.schemas.product import ProductCreate, ProductResponse
@@ -43,7 +43,7 @@ def test_domain_results_are_serializable_after_session_closes(
             created.id, [OrderItemCreate(product_id=product.id, quantity=1)]
         )
         fetched = service.get_order_by_id(created.id)
-        listed = service.list_orders(OrderFilter(table_id=table.id))
+        listed = service.list_orders(OrderListQuery(table_id=table.id))
         closed = service.close_order(created.id)
 
     assert isinstance(table, Table)
@@ -56,7 +56,7 @@ def test_domain_results_are_serializable_after_session_closes(
         (created, 1),
         (added, 2),
         (fetched, 2),
-        (listed[0], 2),
+        (listed.items[0], 2),
         (closed, 2),
     ]:
         assert isinstance(order, Order)

@@ -1,9 +1,10 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from maitre_api.application.schemas.order import OrderFilter
+from maitre_api.application.schemas.order import OrderListQuery
+from maitre_api.application.schemas.pagination import Page
 from maitre_api.domain.entities.order import Order
 from maitre_api.domain.entities.order_item import OrderItem
 from maitre_api.domain.enums.order_status import OrderStatus
@@ -85,18 +86,32 @@ class OrderRepository:
             update_timestamps(item, item_model)
         return order
 
-    def list(self, filter: OrderFilter) -> list[Order]:
-        statement = select(OrderModel).options(
-            selectinload(OrderModel.table),
-            selectinload(OrderModel.items).joinedload(OrderItemModel.product),
+    def list(self, query: OrderListQuery) -> Page[Order]:
+        conditions = []
+        if query.table_id is not None:
+            conditions.append(OrderModel.table_id == query.table_id)
+        if query.status is not None:
+            conditions.append(OrderModel.status == query.status)
+
+        total = self.session.execute(
+            select(func.count()).select_from(OrderModel).where(*conditions)
+        ).scalar_one()
+        if query.offset >= total:
+            return Page([], query.page, query.size, total)
+
+        statement = (
+            select(OrderModel)
+            .where(*conditions)
+            .options(
+                selectinload(OrderModel.table),
+                selectinload(OrderModel.items).joinedload(OrderItemModel.product),
+            )
+            .order_by(OrderModel.created_at.desc(), OrderModel.id.desc())
+            .offset(query.offset)
+            .limit(query.size)
         )
-
-        params = filter.model_dump(exclude_none=True)
-
-        for key, value in params.items():
-            statement = statement.where(getattr(OrderModel, key) == value)
-
-        return [to_order(model) for model in self.session.scalars(statement).all()]
+        items = [to_order(model) for model in self.session.scalars(statement)]
+        return Page(items, query.page, query.size, total)
 
     def save_status(self, order: Order) -> Order:
         model = self.session.get(OrderModel, order.id)

@@ -4,7 +4,8 @@ from uuid import uuid4
 
 import pytest
 
-from maitre_api.application.schemas.product import ProductCreate
+from maitre_api.application.schemas.pagination import Page
+from maitre_api.application.schemas.product import ProductCreate, ProductListQuery
 from maitre_api.application.services.product_service import ProductService
 from maitre_api.domain.entities.product import Product
 from maitre_api.domain.exceptions.product import ProductNotFound
@@ -45,12 +46,12 @@ def test_get_product_returns_repository_result_without_committing() -> None:
 def test_list_products_returns_repository_results_without_committing() -> None:
     service, uow = make_service()
     products = [Product(name="Soup", price=Decimal("8.50"))]
-    uow.products.list.return_value = products
+    page = Page(products, page=2, size=1, total=3)
+    query = ProductListQuery(name="Soup", active=False, page=2, size=1)
+    uow.products.list.return_value = page
 
-    result = service.list_products()
-
-    assert result is products
-    uow.products.list.assert_called_once_with()
+    assert service.list_products(query) is page
+    uow.products.list.assert_called_once_with(query)
     uow.commit.assert_not_called()
 
 

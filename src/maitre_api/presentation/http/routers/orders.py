@@ -5,11 +5,12 @@ from fastapi import APIRouter, Query, status
 
 from maitre_api.application.schemas.order import (
     OrderCreate,
-    OrderFilter,
     OrderItemCreate,
+    OrderListQuery,
     OrderListResponse,
     OrderResponse,
 )
+from maitre_api.application.schemas.pagination import Page, PageResponse
 from maitre_api.domain.entities.order import Order
 from maitre_api.presentation.http.dependencies import OrderServiceDep
 from maitre_api.presentation.http.schemas.error import error_responses
@@ -59,11 +60,13 @@ def cancel_order(order_id: UUID, service: OrderServiceDep) -> Order:
     return service.cancel_order(order_id)
 
 
-@router.get("", response_model=list[OrderListResponse], status_code=status.HTTP_200_OK)
+@router.get(
+    "", response_model=PageResponse[OrderListResponse], status_code=status.HTTP_200_OK
+)
 def list_orders(
-    filter: Annotated[OrderFilter, Query()], service: OrderServiceDep
-) -> list[Order]:
-    return service.list_orders(filter)
+    query: Annotated[OrderListQuery, Query()], service: OrderServiceDep
+) -> Page[Order]:
+    return service.list_orders(query)
 
 
 @router.get(

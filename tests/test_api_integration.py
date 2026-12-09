@@ -70,7 +70,7 @@ def test_order_lifecycle_serializes_persisted_entities(
     assert len(added.json()["items"]) == 2
     listed = client.get("/orders", params={"table_id": table["id"], "status": "Aberto"})
     assert listed.status_code == 200
-    assert [entry["id"] for entry in listed.json()] == [order["id"]]
+    assert [entry["id"] for entry in listed.json()["items"]] == [order["id"]]
 
     finished = client.post(f"/orders/{order['id']}/{action}")
     assert finished.status_code == 200
@@ -107,11 +107,155 @@ def test_invalid_product_rolls_back_table_occupation(
     assert client.get(f"/tables/{table['id']}").json()["status"] == (
         TableStatus.AVAILABLE.value
     )
-    assert client.get("/orders", params={"table_id": table["id"]}).json() == []
+    assert client.get("/orders", params={"table_id": table["id"]}).json() == {
+        "items": [],
+        "page": 1,
+        "size": 20,
+        "total": 0,
+    }
     assert (
         client.post("/orders", json={"table_id": table["id"], "items": []}).status_code
         == 201
     )
+
+
+def test_products_are_paginated_newest_first(database_client: TestClient) -> None:
+    client = database_client
+    initial = client.get("/products").json()["total"]
+    products = []
+    for name in ("Tea", "Coffee", "Juice"):
+        created = client.post("/products", json={"name": name, "price": "5.00"})
+        assert created.status_code == 201
+        products.append(created.json())
+
+    first = client.get("/products", params={"size": 2})
+    second = client.get("/products", params={"page": 2, "size": 2})
+
+    assert first.status_code == second.status_code == 200
+    expected = sorted(
+        products,
+        key=lambda product: (product["created_at"], product["id"]),
+        reverse=True,
+    )
+    assert first.json() == {
+        "items": expected[:2],
+        "page": 1,
+        "size": 2,
+        "total": initial + 3,
+    }
+    assert second.json()["items"][0] == expected[2]
+    assert second.json()["total"] == initial + 3
+    assert second.json()["page"] == 2
+
+    past_end = client.get("/products", params={"page": initial + 4, "size": 1})
+    assert past_end.status_code == 200
+    assert past_end.json() == {
+        "items": [],
+        "page": initial + 4,
+        "size": 1,
+        "total": initial + 3,
+    }
+
+
+def test_product_filters_apply_before_pagination(database_client: TestClient) -> None:
+    client = database_client
+    marker = uuid4().hex
+    products = []
+    for name, active in (
+        (f"{marker} Brew Dark Roast", False),
+        (f"{marker} Brew Light Roast", False),
+        (f"{marker} Brew Medium Roast", True),
+        (f"{marker} Brew Tea", False),
+    ):
+        created = client.post(
+            "/products", json={"name": name, "price": "5.00", "active": active}
+        )
+        assert created.status_code == 201
+        products.append(created.json())
+
+    name = f"{marker[5:]} bReW"
+    by_name = client.get("/products", params={"name": name})
+    active = client.get("/products", params={"name": name, "active": "true"})
+    inactive = client.get(
+        "/products", params={"name": name, "active": "false", "page": 2, "size": 1}
+    )
+
+    assert by_name.status_code == active.status_code == inactive.status_code == 200
+    assert by_name.json()["total"] == 4
+    assert {item["id"] for item in by_name.json()["items"]} == {
+        product["id"] for product in products
+    }
+    assert active.json()["items"] == [products[2]]
+    assert active.json()["total"] == 1
+    assert inactive.json() == {"items": [products[1]], "page": 2, "size": 1, "total": 3}
+
+    inactive_only = client.get("/products", params={"active": "false", "size": 100})
+    assert inactive_only.status_code == 200
+    assert products[0]["id"] in {item["id"] for item in inactive_only.json()["items"]}
+    assert all(item["active"] is False for item in inactive_only.json()["items"])
+
+
+@pytest.mark.parametrize("symbol", ["%", "_"])
+def test_product_name_filter_treats_wildcards_literally(
+    database_client: TestClient, symbol: str
+) -> None:
+    client = database_client
+    marker = uuid4().hex
+    expected = client.post(
+        "/products", json={"name": f"Tea {marker}{symbol}mint", "price": "5.00"}
+    )
+    other = client.post(
+        "/products", json={"name": f"Tea {marker}Xmint", "price": "5.00"}
+    )
+    assert expected.status_code == other.status_code == 201
+
+    response = client.get("/products", params={"name": f"{marker}{symbol}mint"})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "items": [expected.json()],
+        "page": 1,
+        "size": 20,
+        "total": 1,
+    }
+
+
+def test_order_pagination_counts_only_matching_orders(database_client: TestClient):
+    client = database_client
+    table_id = client.post(
+        "/tables", json={"number": uuid4().int % 1_000_000 + 1, "capacity": 4}
+    ).json()["id"]
+    closed_ids = []
+    for _ in range(2):
+        created = client.post("/orders", json={"table_id": table_id, "items": []})
+        assert created.status_code == 201
+        order_id = created.json()["id"]
+        assert client.post(f"/orders/{order_id}/close").status_code == 200
+        closed_ids.append(order_id)
+    assert (
+        client.post("/orders", json={"table_id": table_id, "items": []}).status_code
+        == 201
+    )
+
+    for page, order_id in enumerate(reversed(closed_ids), start=1):
+        response = client.get(
+            "/orders",
+            params={"table_id": table_id, "status": "Fechado", "page": page, "size": 1},
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert (data["page"], data["size"], data["total"]) == (page, 1, 2)
+        (order,) = data["items"]
+        assert order["id"] == order_id
+        assert order["status"] == "Fechado"
+        assert "items" not in order
+
+    past_end = client.get(
+        "/orders",
+        params={"table_id": table_id, "status": "Fechado", "page": 3, "size": 1},
+    )
+    assert past_end.status_code == 200
+    assert past_end.json() == {"items": [], "page": 3, "size": 1, "total": 2}
 
 
 @pytest.mark.parametrize("number", [0, -1])

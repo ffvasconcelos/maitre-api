@@ -1,7 +1,8 @@
 from uuid import UUID
 
 from maitre_api.application.ports.unit_of_work import UnitOfWork
-from maitre_api.application.schemas.product import ProductCreate
+from maitre_api.application.schemas.pagination import Page
+from maitre_api.application.schemas.product import ProductCreate, ProductListQuery
 from maitre_api.domain.entities.product import Product
 from maitre_api.domain.exceptions.product import ProductNotFound
 
@@ -25,6 +26,6 @@ class ProductService:
 
             return product
 
-    def list_products(self) -> list[Product]:
+    def list_products(self, query: ProductListQuery) -> Page[Product]:
         with self._uow as uow:
-            return uow.products.list()
+            return uow.products.list(query)

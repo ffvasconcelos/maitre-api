@@ -1,9 +1,10 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from maitre_api.application.schemas.product import ProductCreate
+from maitre_api.application.schemas.pagination import Page
+from maitre_api.application.schemas.product import ProductCreate, ProductListQuery
 from maitre_api.domain.entities.product import Product
 from maitre_api.infrastructure.database.models.product import Product as ProductModel
 from maitre_api.infrastructure.repositories.mappers import to_product
@@ -29,8 +30,25 @@ class ProductRepository:
         self.session.flush()
         return to_product(new_product)
 
-    def list(self) -> list[Product]:
-        return [
-            to_product(model)
-            for model in self.session.scalars(select(ProductModel)).all()
-        ]
+    def list(self, query: ProductListQuery) -> Page[Product]:
+        conditions = []
+        if query.name:
+            conditions.append(ProductModel.name.icontains(query.name, autoescape=True))
+        if query.active is not None:
+            conditions.append(ProductModel.active == query.active)
+
+        total = self.session.execute(
+            select(func.count()).select_from(ProductModel).where(*conditions)
+        ).scalar_one()
+        if query.offset >= total:
+            return Page([], query.page, query.size, total)
+
+        statement = (
+            select(ProductModel)
+            .where(*conditions)
+            .order_by(ProductModel.created_at.desc(), ProductModel.id.desc())
+            .offset(query.offset)
+            .limit(query.size)
+        )
+        items = [to_product(model) for model in self.session.scalars(statement)]
+        return Page(items, query.page, query.size, total)

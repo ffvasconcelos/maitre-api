@@ -1,13 +1,17 @@
 from datetime import UTC, datetime
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
+from maitre_api.application.schemas.order import OrderListQuery
+from maitre_api.application.schemas.pagination import Page
+from maitre_api.application.schemas.product import ProductListQuery
 from maitre_api.application.services.order_service import OrderService
 from maitre_api.application.services.product_service import ProductService
 from maitre_api.application.services.table_service import TableService
+from maitre_api.domain.enums import OrderStatus
 from maitre_api.domain.exceptions.order import OrderNotFound, OrderNotOpen
 from maitre_api.domain.exceptions.product import ProductNotActive, ProductNotFound
 from maitre_api.domain.exceptions.table import (
@@ -77,7 +81,7 @@ def test_product_routes_create_list_and_get() -> None:
     service = MagicMock(spec=ProductService)
     product = product_response()
     service.create_product.return_value = product
-    service.list_products.return_value = [product]
+    service.list_products.return_value = Page([product], page=1, size=20, total=1)
     service.get_product.return_value = product
     install_service(get_product_service, service)
 
@@ -91,10 +95,27 @@ def test_product_routes_create_list_and_get() -> None:
     assert created.status_code == 201
     assert created.json()["name"] == "Soup"
     assert listed.status_code == 200
-    assert len(listed.json()) == 1
+    assert listed.json() == {
+        "items": [created.json()],
+        "page": 1,
+        "size": 20,
+        "total": 1,
+    }
+    service.list_products.assert_called_once_with(ProductListQuery())
     assert fetched.status_code == 200
     service.create_product.assert_called_once()
     assert service.get_product.call_args.args[0].__str__() == product["id"]
+
+
+def test_list_products_rejects_invalid_active() -> None:
+    service = MagicMock(spec=ProductService)
+    install_service(get_product_service, service)
+
+    response = client.get("/products", params={"active": "invalid"})
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["query", "active"]
+    service.list_products.assert_not_called()
 
 
 def test_get_missing_product_returns_404() -> None:
@@ -268,14 +289,50 @@ def test_finish_order_routes_map_domain_errors(
 def test_list_orders_passes_query_filters_to_service() -> None:
     service = MagicMock(spec=OrderService)
     order = order_response()
-    service.list_orders.return_value = [order]
+    service.list_orders.return_value = Page([order], page=2, size=1, total=2)
     install_service(get_order_service, service)
 
-    response = client.get(f"/orders?table_id={order['table_id']}&status=Aberto")
+    response = client.get(
+        "/orders",
+        params={
+            "table_id": order["table_id"],
+            "status": "Aberto",
+            "page": 2,
+            "size": 1,
+        },
+    )
 
     assert response.status_code == 200
-    assert response.json()[0]["table_number"] == 7
-    assert service.list_orders.call_args.args[0].table_id.__str__() == order["table_id"]
+    assert response.json()["items"][0]["table_number"] == 7
+    service.list_orders.assert_called_once_with(
+        OrderListQuery(
+            table_id=UUID(order["table_id"]), status=OrderStatus.OPEN, page=2, size=1
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("path", "dependency", "service_class"),
+    [
+        ("/products", get_product_service, ProductService),
+        ("/orders", get_order_service, OrderService),
+    ],
+)
+@pytest.mark.parametrize(
+    ("parameter", "value"),
+    [("page", 0), ("page", "x"), ("size", 0), ("size", 101)],
+)
+def test_list_rejects_invalid_pagination(
+    path, dependency, service_class, parameter, value
+):
+    service = MagicMock(spec=service_class)
+    install_service(dependency, service)
+
+    response = client.get(path, params={parameter: value})
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["query", parameter]
+    assert not service.mock_calls
 
 
 def test_get_missing_order_returns_404() -> None:

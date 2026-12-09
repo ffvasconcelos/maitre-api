@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import AliasPath, BaseModel, ConfigDict, Field, computed_field
 
+from maitre_api.application.schemas.pagination import Pagination
 from maitre_api.domain.enums import OrderStatus
 
 
@@ -21,7 +22,7 @@ class OrderCreate(BaseModel):
     items: list[OrderItemCreate]
 
 
-class OrderFilter(BaseModel):
+class OrderListQuery(Pagination):
     model_config = ConfigDict(from_attributes=True)
 
     table_id: UUID | None = None

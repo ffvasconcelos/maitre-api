@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.orm import Session
 
-from maitre_api.application.schemas.order import OrderFilter
+from maitre_api.application.schemas.order import OrderListQuery
 from maitre_api.domain.entities import Order, OrderItem, Product, Table
 from maitre_api.domain.enums import OrderStatus, TableStatus
 from maitre_api.infrastructure.database.models.order import Order as OrderModel
@@ -152,14 +152,18 @@ def test_list_applies_all_non_null_filters() -> None:
     session = MagicMock(spec=Session)
     repository = OrderRepository(session)
     model = make_model()
-    session.scalars.return_value.all.return_value = [model]
-    order_filter = OrderFilter(table_id=model.table_id, status=OrderStatus.OPEN)
+    session.execute.return_value.scalar_one.return_value = 2
+    session.scalars.return_value = [model]
+    query = OrderListQuery(
+        table_id=model.table_id, status=OrderStatus.OPEN, page=2, size=1
+    )
 
-    result = repository.list(order_filter)
+    result = repository.list(query)
 
-    assert len(result) == 1
-    assert isinstance(result[0], Order)
-    assert result[0].id == model.id
+    assert (result.page, result.size, result.total) == (2, 1, 2)
+    (order,) = result.items
+    assert isinstance(order, Order)
+    assert order.id == model.id
     statement = session.scalars.call_args.args[0]
     assert "orders.table_id = :table_id_1" in str(statement)
     assert "orders.status = :status_1" in str(statement)
@@ -168,12 +172,12 @@ def test_list_applies_all_non_null_filters() -> None:
 def test_list_without_filters_selects_all_orders() -> None:
     session = MagicMock(spec=Session)
     repository = OrderRepository(session)
-    session.scalars.return_value.all.return_value = []
+    session.execute.return_value.scalar_one.return_value = 0
 
-    assert repository.list(OrderFilter()) == []
-    statement = session.scalars.call_args.args[0]
-    assert statement.column_descriptions[0]["entity"] is OrderModel
-    assert "WHERE" not in str(statement)
+    result = repository.list(OrderListQuery())
+    assert result.items == []
+    assert result.total == 0
+    assert "WHERE" not in str(session.execute.call_args.args[0])
 
 
 @pytest.mark.parametrize("status", list(OrderStatus))

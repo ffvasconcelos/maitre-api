@@ -7,9 +7,10 @@ import pytest
 from maitre_api.application.ports.table_repository import TableRepositoryPort
 from maitre_api.application.schemas.order import (
     OrderCreate,
-    OrderFilter,
     OrderItemCreate,
+    OrderListQuery,
 )
+from maitre_api.application.schemas.pagination import Page
 from maitre_api.application.services.order_service import OrderService
 from maitre_api.domain.entities.order import Order
 from maitre_api.domain.entities.product import Product
@@ -173,12 +174,13 @@ def test_add_order_items_rejects_missing_or_closed_order() -> None:
 
 def test_list_orders_forwards_filter_without_committing() -> None:
     service, uow = make_service()
-    order_filter = OrderFilter(status=OrderStatus.OPEN)
+    query = OrderListQuery(status=OrderStatus.OPEN, page=2, size=1)
     orders = [Order(table=Table(number=7, capacity=4))]
-    uow.orders.list.return_value = orders
+    page = Page(orders, page=2, size=1, total=3)
+    uow.orders.list.return_value = page
 
-    assert service.list_orders(order_filter) is orders
-    uow.orders.list.assert_called_once_with(order_filter)
+    assert service.list_orders(query) is page
+    uow.orders.list.assert_called_once_with(query)
     uow.commit.assert_not_called()
 
 

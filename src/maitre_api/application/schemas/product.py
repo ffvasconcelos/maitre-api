@@ -4,6 +4,15 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from maitre_api.application.schemas.pagination import Pagination
+
+
+class ProductListQuery(Pagination):
+    name: str | None = Field(
+        default=None, description="Case-insensitive name fragment."
+    )
+    active: bool | None = Field(default=None, description="Filter by activity status.")
+
 
 class ProductCreate(BaseModel):
     model_config = ConfigDict(from_attributes=True)

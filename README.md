@@ -131,6 +131,23 @@ with a minimum coverage of 90%.
 Results are available in the pull request checks and on the
 [GitHub Actions tab](https://github.com/ffvasconcelos/maitre-api/actions).
 
+### Pagination
+
+`GET /products` and `GET /orders` accept `page` (starting at 1, default 1)
+and `size` (1–100, default 20). They return an object with `items`, `page`,
+`size`, and `total`. The total counts all matching records before pagination.
+Results are ordered by creation time, newest first, with the ID as a
+tie-breaker. A page beyond the last result returns HTTP 200 with an empty
+`items` array. Invalid pagination parameters return HTTP 422.
+
+Order filters (`table_id` and `status`) apply to both the returned items and the
+total. `GET /tables` continues to return the full list as a JSON array.
+
+Product filters also apply to both `items` and `total`. Use `name` to find a
+literal fragment anywhere in the name, ignoring case, and `active=true` or
+`active=false` to restrict the results by status. Both filters are optional and
+can be combined, for example `GET /products?name=coffee&active=false&size=5`.
+
 ## API Documentation
 
 ### Swagger

@@ -2,10 +2,9 @@ from decimal import Decimal
 from unittest.mock import MagicMock
 from uuid import uuid4
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from maitre_api.application.schemas.product import ProductCreate
+from maitre_api.application.schemas.product import ProductCreate, ProductListQuery
 from maitre_api.domain.entities.product import Product as ProductEntity
 from maitre_api.infrastructure.database.models.product import Product
 from maitre_api.infrastructure.repositories.product_repository import (
@@ -55,20 +54,18 @@ def test_get_by_id_uses_session_lookup() -> None:
     session.get.assert_called_once_with(Product, product_id)
 
 
-def test_list_returns_all_products_from_query() -> None:
+def test_list_returns_a_page_of_products() -> None:
     repository, session = make_repository()
     products = [Product(name="Soup", price=Decimal("8.50"))]
-    session.scalars.return_value.all.return_value = products
+    session.execute.return_value.scalar_one.return_value = 3
+    session.scalars.return_value = products
 
-    result = repository.list()
+    result = repository.list(ProductListQuery(page=2, size=1))
 
-    assert len(result) == 1
-    assert isinstance(result[0], ProductEntity)
-    assert result[0].name == products[0].name
-    session.scalars.return_value.all.assert_called_once_with()
-    statement = session.scalars.call_args.args[0]
-    assert statement.column_descriptions[0]["entity"] is Product
-    assert str(statement) == str(select(Product))
+    assert (result.page, result.size, result.total) == (2, 1, 3)
+    (product,) = result.items
+    assert isinstance(product, ProductEntity)
+    assert product.name == products[0].name
 
 
 def test_missing_product_returns_none() -> None:

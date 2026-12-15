@@ -101,6 +101,16 @@ Apply the database migrations:
 uv run alembic upgrade head
 ```
 
+### Local Keycloak
+
+Set `KEYCLOAK_DB`, `KEYCLOAK_DB_USER`, `KEYCLOAK_DB_PASSWORD`, `KEYCLOAK_ADMIN` and `KEYCLOAK_ADMIN_PASSWORD` in `.env` as shown in `.env.example`. Start Keycloak and its dedicated PostgreSQL 17 instance with:
+
+```bash
+docker compose up -d keycloak
+```
+
+Keycloak runs in development mode at http://127.0.0.1:8080 and initializes its own tables. Its database is reachable inside Compose at `keycloak-postgres:5432` and persists in `keycloak_postgres_data`. PostgreSQL uses the database credentials above when it first initializes the volume.
+
 ### Running the Application
 
 Start the development server from the repository root:

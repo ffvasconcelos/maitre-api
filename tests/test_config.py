@@ -25,6 +25,12 @@ def make_settings(**overrides) -> Settings:
     )
 
 
+def test_api_accepts_shared_compose_env() -> None:
+    settings = Settings(_env_file=ROOT / ".env.example")
+
+    assert "keycloak_db_password" not in settings.model_dump()
+
+
 def test_database_url_preserves_special_characters() -> None:
     settings = make_settings()
 

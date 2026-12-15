@@ -9,6 +9,7 @@ def test_application_imports_without_loading_infrastructure() -> None:
             "-c",
             "import sys; "
             "import maitre_api.application.services; "
+            "import maitre_api.application.services.user_service; "
             "import maitre_api.application.ports; "
             "import maitre_api.application.ports.unit_of_work; "
             "assert not any(name.startswith("

@@ -1,6 +1,6 @@
 # Technical decisions
 
-Maitre's architecture addresses three practical problems in restaurant order management. Each decision below connects the problem to its implementation, tradeoff, and tests.
+Maitre's architecture addresses practical problems in restaurant order management. Each decision below connects the problem to its implementation, tradeoff, and tests.
 
 ## 1. Keep business rules independent of the ORM
 
@@ -35,3 +35,13 @@ Table numbers have a separate unique constraint. The repository translates its d
 **Tradeoff:** competing mutations may wait for a transaction to finish. Locks protect the service workflows; the database constraints provide additional integrity checks for persisted data.
 
 **Evidence:** [order repository](../src/maitre_api/infrastructure/repositories/order_repository.py), [unique open-order index](../alembic/versions/b9e01347187a_add_unique_open_order_per_table.py), [concurrent creation tests](../tests/test_order_concurrency_integration.py), and [competing mutation tests](../tests/test_order_mutations_integration.py).
+
+## 4. Keep identity and restaurant permissions separate
+
+Keycloak stores user accounts, credentials and group memberships. The versioned realm setup migrates client roles and their groups. The API identifies users through the validated issuer and subject, and exposes an allowlist of profile fields. The `UserService` calls an `IdentityProvider` port to register accounts. The Keycloak adapter alone handles service credentials and maps upstream failures to application exceptions. Its logs distinguish service authentication from user creation without recording request or response bodies.
+
+The client roles are `admin`, `cashier` and `waiter`. All staff can read resources and open orders. Checkout operations require `cashier` or `admin`. Only `admin` can register users, products and tables. Administrative permissions for the Keycloak realm remain separate. The service account has `manage-users`, which is broader than the creation operation exposed by the API.
+
+**Tradeoff.** Local signature checks avoid a provider call for each request. Role changes and logout do not invalidate outstanding signed access tokens before expiry.
+
+**Evidence.** See the [migration and permission tests](../tests/test_keycloak_integration.py), [token checks](../tests/test_auth.py) and [provider failure tests](../tests/test_users.py).

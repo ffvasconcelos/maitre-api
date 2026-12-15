@@ -14,6 +14,39 @@ REDIRECTS = {
 }
 
 
+def migrate_staff_v1(client: httpx.Client, client_id: str) -> None:
+    """Add staff roles and groups without changing existing user assignments."""
+    resource = "/clients/" + client_id
+
+    def get(path):
+        return client.get(REALM + path).raise_for_status().json()
+
+    def create(path, data):
+        client.post(REALM + path, json=data).raise_for_status()
+
+    existing = {role["name"] for role in get(resource + "/roles")}
+    for role in ("waiter", "cashier", "admin"):
+        if role not in existing:
+            create(resource + "/roles", {"name": role})
+            print("Created client role", role)
+        group = f"maitre-{role}"
+        groups = get(f"/groups?search={group}")
+        match = next((g for g in groups if g["path"] == f"/{group}"), None)
+        if match is None:
+            response = client.post(REALM + "/groups", json={"name": group})
+            response.raise_for_status()
+            gid = response.headers["Location"].rsplit("/", 1)[-1]
+            create(
+                f"/groups/{gid}/role-mappings/clients/{client_id}",
+                [get(f"{resource}/roles/{role}")],
+            )
+            print("Created staff group", group)
+        else:
+            mapping = f"/groups/{match['id']}/role-mappings/clients/{client_id}"
+            if {r["name"] for r in get(mapping)} != {role}:
+                raise RuntimeError(f"Review existing group /{group} before use")
+
+
 def provision(client: httpx.Client) -> None:
     def get(path):
         return client.get(REALM + path).raise_for_status().json()
@@ -47,29 +80,7 @@ def provision(client: httpx.Client) -> None:
         entry = get(path)[0]
         resource = "/clients/" + entry["id"]
         if name == "maitre-api":
-            existing = {role["name"] for role in get(resource + "/roles")}
-            for role in ("waiter", "cashier", "admin"):
-                if role not in existing:
-                    create("/maitre" + resource + "/roles", {"name": role})
-                    print("Created client role", role)
-                group = f"maitre-{role}"
-                groups = get(f"/groups?search={group}")
-                match = next((g for g in groups if g["path"] == f"/{group}"), None)
-                if match is None:
-                    response = client.post(REALM + "/groups", json={"name": group})
-                    response.raise_for_status()
-                    gid = response.headers["Location"].rsplit("/", 1)[-1]
-                    create(
-                        f"/maitre/groups/{gid}/role-mappings/clients/{entry['id']}",
-                        [get(f"{resource}/roles/{role}")],
-                    )
-                    print("Created staff group", group)
-                else:
-                    mapping = (
-                        f"/groups/{match['id']}/role-mappings/clients/{entry['id']}"
-                    )
-                    if {r["name"] for r in get(mapping)} != {role}:
-                        raise RuntimeError(f"Review existing group /{group} before use")
+            migrate_staff_v1(client, entry["id"])
             continue
 
         if not entry["publicClient"] or REDIRECTS[name] not in entry["redirectUris"]:

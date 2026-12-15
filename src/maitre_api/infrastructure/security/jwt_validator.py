@@ -1,3 +1,5 @@
+import logging
+
 import jwt
 from jwt.exceptions import PyJWKClientConnectionError, PyJWKSetError
 
@@ -7,6 +9,8 @@ from maitre_api.application.ports.token_validator import (
     Principal,
 )
 from maitre_api.config import Settings
+
+logger = logging.getLogger(__name__)
 
 
 class KeycloakTokenValidator:
@@ -33,6 +37,7 @@ class KeycloakTokenValidator:
                 options={"require": ["exp", "sub", "iss", "aud", "iat"]},
             )
         except (PyJWKClientConnectionError, PyJWKSetError) as exc:
+            logger.error("Keycloak signing keys unavailable (%s)", type(exc).__name__)
             raise IdentityProviderUnavailable from exc
         except (jwt.PyJWTError, TypeError, ValueError, OverflowError) as exc:
             raise InvalidAccessToken from exc

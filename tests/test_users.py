@@ -103,20 +103,29 @@ def test_reject_invalid_input_without_echoing_secrets(operator, keycloak, body):
 
 
 @pytest.mark.parametrize(
-    ("upstream", "status"), [(409, 409), (400, 400), (403, 503), (500, 503)]
+    ("upstream", "status"),
+    [(409, 409), (400, 400), (403, 503), (500, 503), (201, 503), (204, 503)],
 )
-def test_provider_errors(operator, monkeypatch, upstream, status):
+def test_provider_errors(operator, monkeypatch, upstream, status, caplog):
     def post(self, url, **kwargs):
         if url.endswith("/token"):
             return httpx.Response(
                 200, json={"access_token": "test"}, request=httpx.Request("POST", url)
             )
-        return httpx.Response(upstream, text="internal details")
+        return httpx.Response(
+            upstream, text="internal details", request=httpx.Request("POST", url)
+        )
 
     monkeypatch.setattr(httpx.Client, "post", post)
     response = client.request("POST", "/users", json=payload)
     assert response.status_code == status
     assert "internal details" not in response.text
+    if upstream in (201, 204):
+        assert "Unexpected Keycloak creation response" in caplog.text
+    elif status == 503:
+        assert f"user creation failed (HTTP {upstream})" in caplog.text
+    for value in ("internal details", "test-secret", payload["password"]):
+        assert value not in caplog.text
 
 
 def test_unconfigured(operator, monkeypatch):
@@ -130,3 +139,16 @@ def test_unreachable(operator, monkeypatch):
 
     monkeypatch.setattr(httpx.Client, "post", timeout)
     assert client.request("POST", "/users", json=payload).status_code == 503
+
+
+def test_service_token_denied_is_distinct_from_caller_permissions(
+    operator, monkeypatch, caplog
+):
+    def denied(self, url, **kwargs):
+        return httpx.Response(401, text="sensitive", request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx.Client, "post", denied)
+    response = client.request("POST", "/users", json=payload)
+    assert response.status_code == 503
+    assert "service token failed (HTTP 401)" in caplog.text
+    assert "sensitive" not in caplog.text + response.text

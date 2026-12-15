@@ -110,7 +110,8 @@ def test_permissions(validator, key, monkeypatch, role):
         assert client.post(path, headers=auth).status_code == 422
 
 
-def test_all_business_routes_require_authentication():
+def test_all_business_routes_require_authentication(validator, key):
+    no_staff = headers(key, resource_access={"other": {"roles": ["admin"]}})
     schema = client.get("/openapi.json").json()
     for path, methods in schema["paths"].items():
         for method, operation in methods.items():
@@ -120,6 +121,7 @@ def test_all_business_routes_require_authentication():
             assert operation["security"]
             assert {"401", "403", "503"} <= operation["responses"].keys()
             assert client.request(method, path).status_code == 401
+            assert client.request(method, path, headers=no_staff).status_code == 403
     assert (
         client.get("/orders", headers={"Authorization": "Bearer malformed"}).status_code
         == 401

@@ -131,19 +131,38 @@ The script uses the local bootstrap admin credentials in `.env` at `http://127.0
 | Close or cancel an order | cashier, admin |
 | Create a product, table or user | admin |
 
+#### Sign-in and session lifetime
+
+Keycloak owns accounts, credentials and sessions. The API uses the pair of issuer and subject (`iss`, `sub`) to identify an account. There is no local user table or password hash in the Maitre database. Run the versioned [realm setup](scripts/setup_keycloak.py) after starting Keycloak. Its `migrate_staff_v1` step adds missing client roles and groups, preserves direct assignments and stops on conflicting group mappings. Alembic continues to manage restaurant data.
+
+Use the issuer from `OAUTH_ISSUER` and the registered redirect URI for the client. Bruno and Swagger handle Authorization Code with PKCE S256. The browser sends login credentials to Keycloak. Submit the access token as a bearer token to the API.
+
+| Action | Keycloak path relative to the issuer | Client behavior |
+| --- | --- | --- |
+| Login | `GET /protocol/openid-connect/auth` | Request a code with a PKCE challenge and check the returned state. |
+| Exchange | `POST /protocol/openid-connect/token` | Submit the code, verifier, redirect URI and client ID with `grant_type=authorization_code`. |
+| Renew | `POST /protocol/openid-connect/token` | Send `grant_type=refresh_token`, client ID and the current refresh token as form data. Store the returned token pair. Sign in again on `invalid_grant`. |
+| End session | `POST /protocol/openid-connect/logout` | Send client ID and refresh token as form data, then discard both tokens. |
+
+The API validates signed access tokens locally and rejects expired tokens with 401. Logout prevents further refresh. An issued access token can still work until its `exp`, including after a permission change. Obtain a fresh token to see the new roles. Only roles from `resource_access[OAUTH_AUDIENCE].roles` count. An authenticated caller without any staff role receives 403 even on `GET /users/me`.
+
 #### Current user
 
 Call `GET /users/me` with a staff access token to read your own `id`, `username`, `name`, `email`, `email_verified` and `roles`. The ID comes from `sub`. Missing profile fields are null. Only roles for the configured API client are included. Obtain a fresh token after changing your profile or roles.
 
 #### Create a user
 
-Send `POST /users` as a `maitre-api` admin. Supply `username`, `password`, optional `email` and exactly one `role` from `waiter`, `cashier` or `admin`. Use **Users → Create user** in Bruno. The API submits one creation request with the corresponding Keycloak group (`/maitre-waiter`, `/maitre-cashier` or `/maitre-admin`). The group grants the client role. The API returns the email when supplied and leaves verification to Keycloak. Invalid email addresses return 422. A username or email conflict returns 409.
+Send `POST /users` as a `maitre-api` admin. Supply `username`, `password`, optional `email` and exactly one `role` from `waiter`, `cashier` or `admin`. Use **Users → Create user** in Bruno. The API submits one creation request with the corresponding Keycloak group (`/maitre-waiter`, `/maitre-cashier` or `/maitre-admin`). The group grants the client role. In this test environment passwords are permanent (`temporary=false`). The API returns the email when supplied and leaves verification to Keycloak. Invalid email addresses return 422. A username or email conflict returns 409.
 
 Only the backend service account needs `realm-management/manage-users` for this flow. That permission also allows editing and deleting accounts in Keycloak. Protect its secret and never put it in Bruno. The API exposes only user creation. Existing admins do not receive Keycloak management permissions through their app role. To bootstrap an admin, assign the first trusted user to the `maitre-admin` group in the Keycloak console and get a fresh token.
 
 Only business routes require `Authorization: Bearer <access_token>`. Health checks and API docs are public. Missing or invalid tokens return 401, insufficient roles return 403, and signing key connection failures return 503.
 
 The API expects Keycloak RS256 access tokens with the configured issuer and audience. Roles come from `resource_access[OAUTH_AUDIENCE].roles`. Use the same hostname throughout the login flow. Defaults in `.env.example` match the local setup. Set `OAUTH_JWKS_URL` only to override the certificate endpoint. Outside development, use HTTPS, a dedicated realm and deployment-specific redirect URIs. Keep development credentials local.
+
+#### Verify the integration
+
+With Docker running, use `uv run pytest tests/test_keycloak_integration.py --no-cov` for the isolated integration tests or `uv run pytest` for the full coverage gate. The integration suite creates disposable Keycloak and PostgreSQL instances. It exercises an existing account across two provisioning runs, PKCE login, invalid credentials, access-token expiry with an advanced verifier clock, refresh, logout, duplicate registration and the permission matrix. It never uses the local realm for account changes.
 
 ### Running the Application
 

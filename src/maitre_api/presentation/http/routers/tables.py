@@ -4,6 +4,7 @@ from fastapi import APIRouter, status
 
 from maitre_api.application.schemas.table import TableCreate, TableResponse
 from maitre_api.domain.entities.table import Table
+from maitre_api.presentation.http.auth import admin
 from maitre_api.presentation.http.dependencies import TableServiceDep
 from maitre_api.presentation.http.schemas.error import error_responses
 
@@ -12,6 +13,7 @@ router = APIRouter(prefix="/tables", tags=["Tables"])
 
 @router.post(
     "",
+    dependencies=[admin],
     response_model=TableResponse,
     status_code=status.HTTP_201_CREATED,
     responses=error_responses(409),

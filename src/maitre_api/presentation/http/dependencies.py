@@ -5,8 +5,18 @@ from fastapi.params import Depends
 from sqlalchemy.orm import Session
 
 from maitre_api.application.services import OrderService, ProductService, TableService
+from maitre_api.application.services.user_service import UserService
 from maitre_api.infrastructure.database.session import SessionLocal
 from maitre_api.infrastructure.database.unit_of_work import SqlAlchemyUnitOfWork
+from maitre_api.infrastructure.security.user_creator import KeycloakIdentityProvider
+from maitre_api.presentation.http.auth import settings
+
+
+def get_user_service() -> UserService:
+    return UserService(KeycloakIdentityProvider(settings))
+
+
+UserServiceDep = Annotated[UserService, Depends(get_user_service)]
 
 
 def get_db() -> Generator[Session]:

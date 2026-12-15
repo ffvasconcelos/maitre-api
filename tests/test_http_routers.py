@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from maitre_api.application.ports.token_validator import Principal
 from maitre_api.application.schemas.order import OrderListQuery
 from maitre_api.application.schemas.pagination import Page
 from maitre_api.application.schemas.product import ProductListQuery
@@ -21,6 +22,7 @@ from maitre_api.domain.exceptions.table import (
     TableNumberNotFound,
 )
 from maitre_api.main import app
+from maitre_api.presentation.http.auth import get_current_user
 from maitre_api.presentation.http.dependencies import (
     get_order_service,
     get_product_service,
@@ -34,6 +36,9 @@ created_at = datetime(2026, 1, 1, tzinfo=UTC).isoformat()
 @pytest.fixture(autouse=True)
 def clear_dependency_overrides():
     app.dependency_overrides.clear()
+    app.dependency_overrides[get_current_user] = lambda: Principal(
+        "test", frozenset({"admin"})
+    )
     yield
     app.dependency_overrides.clear()
 

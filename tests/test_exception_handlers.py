@@ -4,15 +4,20 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from maitre_api.application.ports.token_validator import Principal
 from maitre_api.application.services.product_service import ProductService
 from maitre_api.domain.exceptions.product import ProductNotFound
 from maitre_api.main import app
+from maitre_api.presentation.http.auth import get_current_user
 from maitre_api.presentation.http.dependencies import get_product_service
 
 
 @pytest.fixture
 def product_service():
     previous_overrides = app.dependency_overrides.copy()
+    app.dependency_overrides[get_current_user] = lambda: Principal(
+        "test", frozenset({"admin"})
+    )
     service = MagicMock(spec=ProductService)
     app.dependency_overrides[get_product_service] = lambda: service
     try:

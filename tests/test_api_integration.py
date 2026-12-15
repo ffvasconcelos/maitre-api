@@ -9,11 +9,13 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from maitre_api.application.ports.token_validator import Principal
 from maitre_api.domain.enums import TableStatus
 from maitre_api.domain.exceptions.table import TableNumberAlreadyExists
 from maitre_api.infrastructure.database.models.table import Table
 from maitre_api.infrastructure.repositories.table_repository import TableRepository
 from maitre_api.main import app
+from maitre_api.presentation.http.auth import get_current_user
 from maitre_api.presentation.http.dependencies import get_db
 
 
@@ -24,6 +26,9 @@ def database_client(integration_session_factory: sessionmaker[Session]):
             yield session
 
     previous_overrides = app.dependency_overrides.copy()
+    app.dependency_overrides[get_current_user] = lambda: Principal(
+        "test", frozenset({"admin"})
+    )
     app.dependency_overrides[get_db] = override_db
     try:
         with TestClient(app) as client:

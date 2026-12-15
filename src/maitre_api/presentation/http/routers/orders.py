@@ -12,6 +12,7 @@ from maitre_api.application.schemas.order import (
 )
 from maitre_api.application.schemas.pagination import Page, PageResponse
 from maitre_api.domain.entities.order import Order
+from maitre_api.presentation.http.auth import checkout
 from maitre_api.presentation.http.dependencies import OrderServiceDep
 from maitre_api.presentation.http.schemas.error import error_responses
 
@@ -42,6 +43,7 @@ def add_order_items(
 
 @router.post(
     "/{order_id}/close",
+    dependencies=[checkout],
     response_model=OrderResponse,
     status_code=status.HTTP_200_OK,
     responses=error_responses(404, 409),
@@ -52,6 +54,7 @@ def close_order(order_id: UUID, service: OrderServiceDep) -> Order:
 
 @router.post(
     "/{order_id}/cancel",
+    dependencies=[checkout],
     response_model=OrderResponse,
     status_code=status.HTTP_200_OK,
     responses=error_responses(404, 409),

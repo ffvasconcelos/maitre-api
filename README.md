@@ -111,6 +111,40 @@ docker compose up -d keycloak
 
 Keycloak runs in development mode at http://127.0.0.1:8080 and initializes its own tables. Its database is reachable inside Compose at `keycloak-postgres:5432` and persists in `keycloak_postgres_data`. PostgreSQL uses the database credentials above when it first initializes the volume.
 
+### OAuth 2.0 and client roles
+
+Once Keycloak is ready, run the local development setup from the repository root.
+
+```bash
+uv run python scripts/setup_keycloak.py
+```
+
+The script uses the local bootstrap admin credentials in `.env` at `http://127.0.0.1:8080`. It creates missing realm, clients, client roles and audience mappers, and enforces PKCE S256 for Bruno and Swagger. It can be run again. It provisions three staff groups and the confidential service client `maitre-user-creator`. The script stores its secret in the local Git-ignored `.env` with owner-only access. Restart the API after setup. It does not create employee accounts or grant existing users a staff role.
+
+1. In the [Keycloak console](http://127.0.0.1:8080/admin/), select the **maitre** realm and open **Users**. Select an existing user or create one and set a password under **Credentials**.
+2. Under **Role mapping**, choose **Assign role**, filter by clients and select a role belonging to **maitre-api**. Realm roles and roles for other clients do not grant access.
+3. Start the API as described below. Open [Swagger UI](http://127.0.0.1:8000/docs), click **Authorize**, use the public client `maitre-swagger` with no secret and sign in. Alternatively, fetch an access token in the Bruno collection with `maitre-bruno`. Sign in again after role changes.
+
+| Operation | Allowed client roles |
+| --- | --- |
+| Read products, tables or orders, open orders and add items | waiter, cashier, admin |
+| Close or cancel an order | cashier, admin |
+| Create a product, table or user | admin |
+
+#### Current user
+
+Call `GET /users/me` with a staff access token to read your own `id`, `username`, `name`, `email`, `email_verified` and `roles`. The ID comes from `sub`. Missing profile fields are null. Only roles for the configured API client are included. Obtain a fresh token after changing your profile or roles.
+
+#### Create a user
+
+Send `POST /users` as a `maitre-api` admin. Supply `username`, `password`, optional `email` and exactly one `role` from `waiter`, `cashier` or `admin`. Use **Users → Create user** in Bruno. The API submits one creation request with the corresponding Keycloak group (`/maitre-waiter`, `/maitre-cashier` or `/maitre-admin`). The group grants the client role. The API returns the email when supplied and leaves verification to Keycloak. Invalid email addresses return 422. A username or email conflict returns 409.
+
+Only the backend service account needs `realm-management/manage-users` for this flow. That permission also allows editing and deleting accounts in Keycloak. Protect its secret and never put it in Bruno. The API exposes only user creation. Existing admins do not receive Keycloak management permissions through their app role. To bootstrap an admin, assign the first trusted user to the `maitre-admin` group in the Keycloak console and get a fresh token.
+
+Only business routes require `Authorization: Bearer <access_token>`. Health checks and API docs are public. Missing or invalid tokens return 401, insufficient roles return 403, and signing key connection failures return 503.
+
+The API expects Keycloak RS256 access tokens with the configured issuer and audience. Roles come from `resource_access[OAUTH_AUDIENCE].roles`. Use the same hostname throughout the login flow. Defaults in `.env.example` match the local setup. Set `OAUTH_JWKS_URL` only to override the certificate endpoint. Outside development, use HTTPS, a dedicated realm and deployment-specific redirect URIs. Keep development credentials local.
+
 ### Running the Application
 
 Start the development server from the repository root:

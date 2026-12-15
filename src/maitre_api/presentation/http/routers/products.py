@@ -10,13 +10,19 @@ from maitre_api.application.schemas.product import (
     ProductResponse,
 )
 from maitre_api.domain.entities.product import Product
+from maitre_api.presentation.http.auth import admin
 from maitre_api.presentation.http.dependencies import ProductServiceDep
 from maitre_api.presentation.http.schemas.error import error_responses
 
 router = APIRouter(prefix="/products", tags=["Products"])
 
 
-@router.post("", response_model=ProductResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    dependencies=[admin],
+    response_model=ProductResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 def create_product(product: ProductCreate, service: ProductServiceDep) -> Product:
     return service.create_product(product)
 

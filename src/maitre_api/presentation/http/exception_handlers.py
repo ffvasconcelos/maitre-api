@@ -1,6 +1,8 @@
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request, status
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from maitre_api.domain.exceptions.order import OrderNotFound, OrderNotOpen
@@ -11,6 +13,7 @@ from maitre_api.domain.exceptions.table import (
     TableNumberAlreadyExists,
     TableNumberNotFound,
 )
+from maitre_api.presentation.http.routers.users import create_user
 from maitre_api.presentation.http.schemas.error import ErrorResponse
 
 DOMAIN_ERRORS: dict[type[Exception], tuple[int, str]] = {
@@ -36,5 +39,16 @@ def _handler_for(
 
 
 def register_exception_handlers(app: FastAPI) -> None:
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError):
+        # Validation errors can include the entire request body, including passwords.
+        if request.scope.get("endpoint") is create_user:
+            errors = [
+                {key: error[key] for key in ("loc", "msg", "type")}
+                for error in exc.errors()
+            ]
+            return JSONResponse(status_code=422, content={"detail": errors})
+        return await request_validation_exception_handler(request, exc)
+
     for exception, (status_code, code) in DOMAIN_ERRORS.items():
         app.add_exception_handler(exception, _handler_for(status_code, code))
